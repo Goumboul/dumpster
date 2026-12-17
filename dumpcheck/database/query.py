@@ -18,7 +18,7 @@ def psql(name: str, sql: str) -> str:
             "-X", "-A", "-t", "-F", "\t", "-v", "ON_ERROR_STOP=1",
             "-U", "postgres", "-d", DATABASE, "-c", sql,
         ],
-        "lecture de la base restaurée impossible",
+        "cannot read the restored database",
     )
 
 

@@ -27,17 +27,17 @@ def ignore_termination_signals() -> None:
 
 def parse_args(argv: list[str]) -> Path:
     if len(argv) != 1:
-        raise CheckError("usage : python3 main.py <fichier.dump>")
+        raise CheckError("usage: python3 main.py <file.dump>")
     return Path(argv[0])
 
 
 def check_dump_exists(dump: Path) -> None:
     if not dump.is_file():
-        raise CheckError(f"fichier introuvable : {dump}")
+        raise CheckError(f"file not found: {dump}")
 
 
 def report_error(error: CheckError) -> int:
-    print(f"Erreur : {error}", file=sys.stderr)
+    print(f"Error: {error}", file=sys.stderr)
     return 1
 
 
@@ -57,12 +57,12 @@ def main(argv: list[str]) -> int:
         tables = list_tables(name)
         total_rows = sum(count_rows(name, schema, table) for schema, table in tables)
         verify_restore(tables, total_rows)
-        print(f"OK : {len(tables)} table(s), {total_rows} ligne(s)")
+        print(f"OK: {len(tables)} table(s), {total_rows} row(s)")
         return 0
     except CheckError as error:
         return report_error(error)
     except KeyboardInterrupt:
-        print("Erreur : interrompu", file=sys.stderr)
+        print("Error: interrupted", file=sys.stderr)
         return 1
     finally:
         ignore_termination_signals()

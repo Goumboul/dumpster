@@ -22,7 +22,7 @@ python3 main.py backup.dump
 ```
 
 ```
-OK : 1 table(s), 1000 ligne(s)
+OK: 1 table(s), 1000 row(s)
 ```
 
 The exit code is `0` if the backup is good, `1` if not.

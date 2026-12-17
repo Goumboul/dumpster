@@ -9,6 +9,6 @@ def restore_dump(name: str) -> None:
             "--no-owner", "--no-privileges", "--exit-on-error",
             "-U", "postgres", "-d", DATABASE, CONTAINER_DUMP_PATH,
         ],
-        "pg_restore a échoué. Cause possible : fichier illisible ou pas au format custom. "
-        "Erreur d'origine :",
+        "pg_restore failed. Possible cause: unreadable file or not in custom format. "
+        "Original error:",
     )

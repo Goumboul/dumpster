@@ -9,7 +9,7 @@ def run(args: list[str], new_session: bool = False) -> subprocess.CompletedProce
             args, capture_output=True, text=True, check=False, start_new_session=new_session
         )
     except FileNotFoundError:
-        raise CheckError(f"commande introuvable : {args[0]} (Docker doit être installé)") from None
+        raise CheckError(f"command not found: {args[0]} (Docker must be installed)") from None
 
 
 def run_checked(args: list[str], failure: str) -> str:

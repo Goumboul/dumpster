@@ -26,7 +26,7 @@ def start_container(name: str) -> None:
             "-e", "POSTGRES_HOST_AUTH_METHOD=trust",
             IMAGE,
         ],
-        "impossible de démarrer le conteneur PostgreSQL",
+        "cannot start the PostgreSQL container",
     )
 
 
@@ -34,14 +34,14 @@ def wait_for_postgres(name: str) -> None:
     deadline = time.monotonic() + READY_TIMEOUT_SECONDS
     while run(["docker", "exec", name, "pg_isready", "-h", "127.0.0.1"]).returncode != 0:
         if time.monotonic() >= deadline:
-            raise CheckError(f"PostgreSQL ne répond pas après {READY_TIMEOUT_SECONDS} s")
+            raise CheckError(f"PostgreSQL does not respond after {READY_TIMEOUT_SECONDS} s")
         time.sleep(READY_POLL_SECONDS)
 
 
 def copy_dump(name: str, dump: Path) -> None:
     run_checked(
         ["docker", "cp", str(dump.resolve()), f"{name}:{CONTAINER_DUMP_PATH}"],
-        "copie du fichier dans le conteneur impossible",
+        "cannot copy the file into the container",
     )
 
 
@@ -49,8 +49,8 @@ def remove_container(name: str) -> None:
     result = run(["docker", "rm", "-f", "-v", name], new_session=True)
     if result.returncode != 0 and "No such container" not in result.stderr:
         print(
-            f"Attention : le conteneur {name} n'a pas pu être supprimé, "
-            "à supprimer à la main (docker rm -f -v). Erreur d'origine :\n"
+            f"Warning: container {name} could not be removed, remove it by hand "
+            "(docker rm -f -v). Original error:\n"
             f"{result.stderr.strip()}",
             file=sys.stderr,
         )
