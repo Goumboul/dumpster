@@ -59,6 +59,16 @@ used together.
 3. Counts the tables and the rows
 4. Removes the container and its data, even if you press Ctrl+C
 
+## Other images
+
+By default the dump is restored in `postgres:19`. For a database that uses an
+extension, pass an image that contains it. For example, a PostgreSQL 17 database
+that uses pgvector:
+
+```bash
+python3 main.py backup.dump --image pgvector/pgvector:pg17
+```
+
 ## Tests
 
 ```bash
@@ -73,6 +83,7 @@ in the repository, and check that no container is left behind.
 - Only the custom format works for now (`pg_dump -Fc`)
 - It checks that there is data, not that the data is correct
 - Dates without a time zone (`date`, `timestamp`) are read as UTC, so their age can be off by a few hours
+- The image must have the same major version as the `pg_dump` that made the dump, or a newer one
 - With Docker installed from snap, dumps outside your home directory (for example in `/tmp`) can be invisible to `docker cp`; move them under your home directory
 
 ## Next

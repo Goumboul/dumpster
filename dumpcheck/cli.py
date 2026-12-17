@@ -7,6 +7,7 @@ from pathlib import Path
 from types import FrameType
 from typing import NoReturn
 
+from dumpcheck.config import IMAGE
 from dumpcheck.container.lifecycle import (
     copy_dump,
     make_container_name,
@@ -25,6 +26,7 @@ from dumpcheck.errors import CheckError
 class Options:
     dump: Path
     freshness: FreshnessRule | None
+    image: str
 
 
 class CheckParser(argparse.ArgumentParser):
@@ -56,6 +58,7 @@ def build_parser() -> CheckParser:
     parser.add_argument("dump", type=Path, metavar="file.dump")
     parser.add_argument("--fresh", metavar="schema.table.column")
     parser.add_argument("--max-age-hours", type=positive_hours, metavar="N")
+    parser.add_argument("--image", default=IMAGE, metavar="IMAGE")
     return parser
 
 
@@ -66,7 +69,7 @@ def parse_args(argv: list[str]) -> Options:
     freshness = None
     if args.fresh is not None:
         freshness = parse_freshness_rule(args.fresh, args.max_age_hours)
-    return Options(args.dump, freshness)
+    return Options(args.dump, freshness, args.image)
 
 
 def check_dump_exists(dump: Path) -> None:
@@ -94,7 +97,7 @@ def main(argv: list[str]) -> int:
         return report_error(error)
     name = make_container_name()
     try:
-        start_container(name)
+        start_container(name, options.image)
         wait_for_postgres(name)
         copy_dump(name, options.dump)
         restore_dump(name)

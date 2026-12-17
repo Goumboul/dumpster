@@ -6,7 +6,6 @@ from pathlib import Path
 from dumpcheck.config import (
     CONTAINER_DUMP_PATH,
     DATABASE,
-    IMAGE,
     READY_POLL_SECONDS,
     READY_TIMEOUT_SECONDS,
 )
@@ -18,13 +17,13 @@ def make_container_name() -> str:
     return f"dumpcheck-{uuid.uuid4().hex[:12]}"
 
 
-def start_container(name: str) -> None:
+def start_container(name: str, image: str) -> None:
     run_checked(
         [
             "docker", "run", "-d", "--name", name, "--network", "none",
             "-e", f"POSTGRES_DB={DATABASE}",
             "-e", "POSTGRES_HOST_AUTH_METHOD=trust",
-            IMAGE,
+            image,
         ],
         "cannot start the PostgreSQL container",
     )

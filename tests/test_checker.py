@@ -4,12 +4,14 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from dumpcheck.cli import parse_args
 from tests.support import (
     SourceServer,
     assert_no_containers_left,
     orders_sql,
     remove_container,
     run_checker,
+    tool_containers,
 )
 
 SOURCE: SourceServer
@@ -138,6 +140,21 @@ class CheckerTests(unittest.TestCase):
         result = run_checker(str(dump), *FRESH)
         self.assertPasses(result)
         self.assertIn("newest value is 0.0 h old", result.stdout)
+
+    def test_default_image_is_postgres_19(self) -> None:
+        self.assertEqual(parse_args([str(Path(__file__))]).image, "postgres:19")
+
+    def test_alpine_image_passes(self) -> None:
+        dump = SOURCE.make_dump(orders_sql("timestamptz", "now()"))
+        self.assertPasses(run_checker(str(dump), "--image", "postgres:19-alpine"))
+
+    def test_missing_image_fails_and_leaves_no_container(self) -> None:
+        dump = SOURCE.make_dump(orders_sql("timestamptz", "now()"))
+        image = "postgres:does-not-exist-xyz"
+        result = run_checker(str(dump), "--image", image)
+        self.assertFails(result, "cannot start the PostgreSQL container")
+        self.assertIn(image, result.stderr)
+        self.assertEqual(tool_containers(), [])
 
     def test_fresh_without_max_age_fails_before_docker(self) -> None:
         result = run_checker(

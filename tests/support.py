@@ -26,9 +26,17 @@ def remove_container(name: str) -> None:
     subprocess.run(["docker", "rm", "-f", "-v", name], capture_output=True, check=False)
 
 
-def assert_no_containers_left() -> None:
+def listed_containers() -> list[str]:
     result = docker("ps", "-a", "--filter", f"name={CONTAINER_PREFIX}", "--format", "{{.Names}}")
-    leftover = result.stdout.split()
+    return result.stdout.split()
+
+
+def tool_containers() -> list[str]:
+    return [name for name in listed_containers() if not name.startswith(f"{CONTAINER_PREFIX}test-")]
+
+
+def assert_no_containers_left() -> None:
+    leftover = listed_containers()
     if leftover:
         raise AssertionError(f"containers left behind: {', '.join(leftover)}")
 
