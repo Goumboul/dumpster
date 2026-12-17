@@ -73,6 +73,7 @@ in the repository, and check that no container is left behind.
 - Only the custom format works for now (`pg_dump -Fc`)
 - It checks that there is data, not that the data is correct
 - Dates without a time zone (`date`, `timestamp`) are read as UTC, so their age can be off by a few hours
+- With Docker installed from snap, dumps outside your home directory (for example in `/tmp`) can be invisible to `docker cp`; move them under your home directory
 
 ## Next
 
