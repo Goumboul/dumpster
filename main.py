@@ -83,7 +83,7 @@ def wait_for_postgres(name: str) -> None:
 
 def copy_dump(name: str, dump: Path) -> None:
     run_checked(
-        ["docker", "cp", str(dump), f"{name}:{CONTAINER_DUMP_PATH}"],
+        ["docker", "cp", str(dump.resolve()), f"{name}:{CONTAINER_DUMP_PATH}"],
         "copie du fichier dans le conteneur impossible",
     )
 
