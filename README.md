@@ -54,7 +54,7 @@ used together.
 
 ## How it works
 
-1. Starts a `postgres:19` container with no network access
+1. Starts a PostgreSQL container (`postgres:19` by default) with no network access
 2. Restores the dump with `pg_restore`
 3. Counts the tables and the rows
 4. Removes the container and its data, even if you press Ctrl+C
