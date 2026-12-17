@@ -64,7 +64,7 @@ def run_checked(args: list[str], failure: str) -> str:
 def start_container(name: str) -> None:
     run_checked(
         [
-            "docker", "run", "-d", "--name", name,
+            "docker", "run", "-d", "--name", name, "--network", "none",
             "-e", f"POSTGRES_DB={DATABASE}",
             "-e", "POSTGRES_HOST_AUTH_METHOD=trust",
             IMAGE,
