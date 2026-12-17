@@ -59,6 +59,15 @@ used together.
 3. Counts the tables and the rows
 4. Removes the container and its data, even if you press Ctrl+C
 
+## Tests
+
+```bash
+python3 -m unittest -v
+```
+
+The tests need Docker. They create their dumps in a disposable container, never
+in the repository, and check that no container is left behind.
+
 ## Limits
 
 - Only the custom format works for now (`pg_dump -Fc`)
