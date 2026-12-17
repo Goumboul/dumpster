@@ -30,6 +30,22 @@ The exit code is `0` if the backup is good, `1` if not.
 The first run can take a while, because Docker has to download the PostgreSQL
 image.
 
+## Freshness
+
+```bash
+python3 main.py backup.dump --fresh public.orders.created_at --max-age-hours 24
+```
+
+```
+OK: 1 table(s), 1000 row(s)
+Freshness: newest value is 0.0 h old (limit 24 h)
+```
+
+The check fails if the newest value of the column is older than the limit, if
+the column is missing or is not a `date`, `timestamp` or `timestamptz`, if it
+holds only `NULL`, or if its newest value is in the future. Both options must be
+used together.
+
 ## What it detects
 
 - a corrupted or truncated dump
@@ -46,10 +62,10 @@ image.
 ## Limits
 
 - Only the custom format works for now (`pg_dump -Fc`)
-- It checks that there is data, not that the data is correct or recent
+- It checks that there is data, not that the data is correct
+- Dates without a time zone (`date`, `timestamp`) are read as UTC, so their age can be off by a few hours
 
 ## Next
 
-- Check how old the data is
 - Config file with the expected tables and row counts
 - Restore time

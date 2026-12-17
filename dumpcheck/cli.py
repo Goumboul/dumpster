@@ -1,7 +1,11 @@
+import argparse
+import math
 import signal
 import sys
+from dataclasses import dataclass
 from pathlib import Path
 from types import FrameType
+from typing import NoReturn
 
 from dumpcheck.container.lifecycle import (
     copy_dump,
@@ -10,10 +14,22 @@ from dumpcheck.container.lifecycle import (
     start_container,
     wait_for_postgres,
 )
+from dumpcheck.database.freshness import FreshnessRule, check_freshness, parse_freshness_rule
 from dumpcheck.database.query import count_rows, list_tables
 from dumpcheck.database.restore import restore_dump
 from dumpcheck.database.verify import verify_restore
 from dumpcheck.errors import CheckError
+
+
+@dataclass(frozen=True)
+class Options:
+    dump: Path
+    freshness: FreshnessRule | None
+
+
+class CheckParser(argparse.ArgumentParser):
+    def error(self, message: str) -> NoReturn:
+        raise CheckError(message)
 
 
 def exit_on_termination(signum: int, frame: FrameType | None) -> None:
@@ -25,10 +41,32 @@ def ignore_termination_signals() -> None:
     signal.signal(signal.SIGTERM, signal.SIG_IGN)
 
 
-def parse_args(argv: list[str]) -> Path:
-    if len(argv) != 1:
-        raise CheckError("usage: python3 main.py <file.dump>")
-    return Path(argv[0])
+def positive_hours(text: str) -> float:
+    try:
+        hours = float(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"expects a number, got {text!r}") from None
+    if not math.isfinite(hours) or hours <= 0:
+        raise argparse.ArgumentTypeError(f"must be a finite number greater than 0, got {text}")
+    return hours
+
+
+def build_parser() -> CheckParser:
+    parser = CheckParser(description="Check that a PostgreSQL dump restores with data in it.")
+    parser.add_argument("dump", type=Path, metavar="file.dump")
+    parser.add_argument("--fresh", metavar="schema.table.column")
+    parser.add_argument("--max-age-hours", type=positive_hours, metavar="N")
+    return parser
+
+
+def parse_args(argv: list[str]) -> Options:
+    args = build_parser().parse_args(argv)
+    if (args.fresh is None) != (args.max_age_hours is None):
+        raise CheckError("--fresh and --max-age-hours must be used together")
+    freshness = None
+    if args.fresh is not None:
+        freshness = parse_freshness_rule(args.fresh, args.max_age_hours)
+    return Options(args.dump, freshness)
 
 
 def check_dump_exists(dump: Path) -> None:
@@ -41,23 +79,32 @@ def report_error(error: CheckError) -> int:
     return 1
 
 
+def report_success(tables: int, rows: int, rule: FreshnessRule | None, age: float | None) -> None:
+    print(f"OK: {tables} table(s), {rows} row(s)")
+    if rule is not None and age is not None:
+        print(f"Freshness: newest value is {age:.1f} h old (limit {rule.max_age_hours:g} h)")
+
+
 def main(argv: list[str]) -> int:
     signal.signal(signal.SIGTERM, exit_on_termination)
     try:
-        dump = parse_args(argv)
-        check_dump_exists(dump)
+        options = parse_args(argv)
+        check_dump_exists(options.dump)
     except CheckError as error:
         return report_error(error)
     name = make_container_name()
     try:
         start_container(name)
         wait_for_postgres(name)
-        copy_dump(name, dump)
+        copy_dump(name, options.dump)
         restore_dump(name)
         tables = list_tables(name)
         total_rows = sum(count_rows(name, schema, table) for schema, table in tables)
         verify_restore(tables, total_rows)
-        print(f"OK: {len(tables)} table(s), {total_rows} row(s)")
+        age = None
+        if options.freshness is not None:
+            age = check_freshness(name, options.freshness)
+        report_success(len(tables), total_rows, options.freshness, age)
         return 0
     except CheckError as error:
         return report_error(error)
