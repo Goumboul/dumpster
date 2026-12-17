@@ -144,7 +144,8 @@ def remove_container(name: str) -> None:
     if result.returncode != 0 and "No such container" not in result.stderr:
         print(
             f"Attention : le conteneur {name} n'a pas pu être supprimé, "
-            "à supprimer à la main (docker rm -f -v)",
+            "à supprimer à la main (docker rm -f -v). Erreur d'origine :\n"
+            f"{result.stderr.strip()}",
             file=sys.stderr,
         )
 
