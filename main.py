@@ -45,9 +45,11 @@ def make_container_name() -> str:
     return f"dumpcheck-{uuid.uuid4().hex[:12]}"
 
 
-def run(args: list[str]) -> subprocess.CompletedProcess[str]:
+def run(args: list[str], new_session: bool = False) -> subprocess.CompletedProcess[str]:
     try:
-        return subprocess.run(args, capture_output=True, text=True, check=False)
+        return subprocess.run(
+            args, capture_output=True, text=True, check=False, start_new_session=new_session
+        )
     except FileNotFoundError:
         raise CheckError(f"commande introuvable : {args[0]} (Docker doit être installé)") from None
 
@@ -138,7 +140,7 @@ def verify_restore(tables: list[tuple[str, str]], total_rows: int) -> None:
 
 
 def remove_container(name: str) -> None:
-    result = run(["docker", "rm", "-f", "-v", name])
+    result = run(["docker", "rm", "-f", "-v", name], new_session=True)
     if result.returncode != 0 and "No such container" not in result.stderr:
         print(
             f"Attention : le conteneur {name} n'a pas pu être supprimé, "
