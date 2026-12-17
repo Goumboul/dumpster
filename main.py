@@ -12,8 +12,8 @@ READY_TIMEOUT_SECONDS: int = 60
 READY_POLL_SECONDS: float = 1.0
 CONTAINER_DUMP_PATH: str = "/tmp/backup.dump"
 SYSTEM_SCHEMA_FILTER: str = (
-    "table_schema NOT IN ('pg_catalog', 'information_schema') "
-    "AND table_schema NOT LIKE 'pg_toast%'"
+    "n.nspname NOT IN ('pg_catalog', 'information_schema') "
+    "AND n.nspname NOT LIKE 'pg_toast%'"
 )
 
 
@@ -117,8 +117,9 @@ def psql(name: str, sql: str) -> str:
 
 def list_tables(name: str) -> list[tuple[str, str]]:
     sql = (
-        "SELECT table_schema, table_name FROM information_schema.tables "
-        f"WHERE table_type = 'BASE TABLE' AND {SYSTEM_SCHEMA_FILTER} ORDER BY 1, 2"
+        "SELECT n.nspname, c.relname FROM pg_catalog.pg_class c "
+        "JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace "
+        f"WHERE c.relkind = 'r' AND {SYSTEM_SCHEMA_FILTER} ORDER BY 1, 2"
     )
     tables: list[tuple[str, str]] = []
     for line in psql(name, sql).splitlines():
@@ -128,7 +129,7 @@ def list_tables(name: str) -> list[tuple[str, str]]:
 
 
 def count_rows(name: str, schema: str, table: str) -> int:
-    sql = f"SELECT count(*) FROM {quote_identifier(schema)}.{quote_identifier(table)}"
+    sql = f"SELECT count(*) FROM ONLY {quote_identifier(schema)}.{quote_identifier(table)}"
     return int(psql(name, sql).strip())
 
 
