@@ -1,23 +1,25 @@
 # dumpster
 
-Your backup isn't a backup until you've restored it.
+[![Tests](https://github.com/Goumboul/dumpster/actions/workflows/test.yml/badge.svg)](https://github.com/Goumboul/dumpster/actions/workflows/test.yml)
 
-`pg_restore` can exit with code 0 on a dump that contains no tables at all.
-dumpster restores your PostgreSQL dump in a throwaway Docker container, checks
-that there is really something inside, then deletes everything.
+A backup you have never restored is not a backup.
+
+dumpster restores your PostgreSQL dump (`pg_dump -Fc`) in a throwaway Docker
+container, checks that it contains tables and rows, optionally checks that the
+data is recent, then deletes the container and its data.
 
 ## Requirements
 
 - Python 3.10+
 - Docker
 
-No need to install PostgreSQL on your machine.
+PostgreSQL does not need to be installed on your machine.
 
-## Usage
+## Example
+
+A dump that restores with data:
 
 ```bash
-git clone https://github.com/Goumboul/dumpster.git
-cd dumpster
 python3 main.py backup.dump
 ```
 
@@ -25,45 +27,112 @@ python3 main.py backup.dump
 OK: 1 table(s), 1000 row(s)
 ```
 
-The exit code is `0` if the backup is good, `1` if not.
+A dump that restores with no table:
+
+```bash
+python3 main.py empty.dump
+```
+
+```
+Error: invalid restore: no table outside system schemas
+```
+
+A corrupted dump:
+
+```bash
+python3 main.py corrupted.dump
+```
+
+```
+Error: pg_restore failed. Possible cause: unreadable file or not in custom format. Original error:
+pg_restore: error: could not read from input file: end of file
+```
+
+The exit code is `0` when the check passes and `1` when it fails.
 
 The first run can take a while, because Docker has to download the PostgreSQL
 image.
 
-## Freshness
+## Used in
+
+EpiTrello (private school project) runs dumpster in CI on every backup check.
+The check takes a `pg_dump -Fc` of a freshly migrated and seeded database, then
+runs dumpster on it with the image of the source database and a freshness rule:
 
 ```bash
-python3 main.py backup.dump --fresh public.orders.created_at --max-age-hours 24
+docker exec "$CONTAINER" pg_dump -Fc -U "$DB_USER" -d "$DB" >"$DUMP"
+python3 "$DUMPSTER_DIR/main.py" "$DUMP" --image "$IMAGE" \
+  --fresh public.Card.createdAt --max-age-hours 24
 ```
 
+The `--fresh` option is there for a specific trap. After `prisma migrate deploy`,
+the `_prisma_migrations` table already holds a row, so a dump taken before any
+data was inserted still has a table with rows and passes the plain check. Here
+is that dump, reproduced with a `Card` row whose `createdAt` is `NULL`.
+
+Without `--fresh`, it passes:
+
 ```
-OK: 1 table(s), 1000 row(s)
+OK: 2 table(s), 2 row(s)
+```
+
+With `--fresh public.Card.createdAt --max-age-hours 24`, it fails:
+
+```
+Error: invalid restore: no non-NULL value in public.Card.createdAt
+```
+
+On a dump where `Card.createdAt` is set to `now()`, the same `--fresh` check
+passes:
+
+```
+OK: 2 table(s), 2 row(s)
 Freshness: newest value is 0.0 h old (limit 24 h)
 ```
 
-The check fails if the newest value of the column is older than the limit, if
-the column is missing or is not a `date`, `timestamp` or `timestamptz`, if it
-holds only `NULL`, or if its newest value is in the future. Both options must be
-used together.
+## Options
 
-## What it detects
+| Option | Description |
+| --- | --- |
+| `file.dump` | Dump in custom format (`pg_dump -Fc`) to check |
+| `--fresh schema.table.column` | Column that must contain a recent value. Must be a `date`, `timestamp` or `timestamptz`. Must be used with `--max-age-hours` |
+| `--max-age-hours N` | Maximum age of the newest value of `--fresh`, in hours. Must be used with `--fresh` |
+| `--image IMAGE` | PostgreSQL image to restore into. Default: `postgres:19` |
 
-- a corrupted or truncated dump
-- a dump that restores fine but has no tables
-- a dump with tables but no rows
+The `--fresh` check fails if the column is missing or has the wrong type, if it
+holds only `NULL`, if its newest value is older than the limit, or if its newest
+value is in the future.
+
+## Installation
+
+```bash
+git clone https://github.com/Goumboul/dumpster.git
+cd dumpster
+python3 main.py backup.dump
+```
 
 ## How it works
 
 1. Starts a PostgreSQL container (`postgres:19` by default) with no network access
 2. Restores the dump with `pg_restore`
-3. Counts the tables and the rows
+3. Counts the tables and the rows, and runs the `--fresh` check if asked
 4. Removes the container and its data, even if you press Ctrl+C
+
+## Limits
+
+dumpster proves that a backup restores, that it contains tables and rows, and
+(with `--fresh`) that a column holds a recent value. It does not prove that the
+data is correct.
+
+- Only the custom format works (`pg_dump -Fc`)
+- Dates without a time zone (`date`, `timestamp`) are read as UTC, so their age can be off by a few hours
+- The image must have the same major version as the `pg_dump` that made the dump, or a newer one
+- With Docker installed from snap, dumps outside your home directory (for example in `/tmp`) can be invisible to `docker cp`; move them under your home directory
 
 ## Other images
 
-By default the dump is restored in `postgres:19`. For a database that uses an
-extension, pass an image that contains it. For example, a PostgreSQL 17 database
-that uses pgvector:
+For a database that uses an extension, pass an image that contains it. For
+example, a PostgreSQL 17 database that uses pgvector:
 
 ```bash
 python3 main.py backup.dump --image pgvector/pgvector:pg17
@@ -77,14 +146,6 @@ python3 -m unittest -v
 
 The tests need Docker. They create their dumps in a disposable container, never
 in the repository, and check that no container is left behind.
-
-## Limits
-
-- Only the custom format works for now (`pg_dump -Fc`)
-- It checks that there is data, not that the data is correct
-- Dates without a time zone (`date`, `timestamp`) are read as UTC, so their age can be off by a few hours
-- The image must have the same major version as the `pg_dump` that made the dump, or a newer one
-- With Docker installed from snap, dumps outside your home directory (for example in `/tmp`) can be invisible to `docker cp`; move them under your home directory
 
 ## Next
 
