@@ -178,3 +178,95 @@ class CheckerTests(unittest.TestCase):
             offline=True,
         )
         self.assertFails(result, "must be a finite number greater than 0")
+
+
+ORDERS_TABLE: str = "public.orders"
+
+
+class ConfigTests(unittest.TestCase):
+    def write_config(self, text: str) -> Path:
+        path = SOURCE.directory / "tables.toml"
+        path.write_text(text, encoding="utf-8")
+        return path
+
+    def assertPasses(self, result: subprocess.CompletedProcess[str]) -> None:
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(result.stdout.startswith("OK:"), result.stdout)
+
+    def assertFails(self, result: subprocess.CompletedProcess[str], message: str) -> None:
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn(message, result.stderr)
+
+    def test_complete_tables_pass(self) -> None:
+        dump = SOURCE.make_dump(orders_sql("timestamptz", "now()"))
+        config = self.write_config(f'[tables]\n"{ORDERS_TABLE}" = {{ min_rows = 100 }}\n')
+        result = run_checker(str(dump), "--config", str(config))
+        self.assertPasses(result)
+        self.assertIn("OK: 1 table(s), 1000 row(s)", result.stdout)
+
+    def test_missing_table_fails(self) -> None:
+        dump = SOURCE.make_dump(orders_sql("timestamptz", "now()"))
+        config = self.write_config('[tables]\n"public.users" = { min_rows = 1 }\n')
+        self.assertFails(
+            run_checker(str(dump), "--config", str(config)),
+            "table public.users: expected at least 1 row(s), table not found",
+        )
+
+    def test_emptied_table_fails(self) -> None:
+        dump = SOURCE.make_dump("CREATE TABLE public.orders (id int); INSERT INTO public.orders VALUES (1);")
+        config = self.write_config(f'[tables]\n"{ORDERS_TABLE}" = {{ min_rows = 100 }}\n')
+        self.assertFails(
+            run_checker(str(dump), "--config", str(config)),
+            "table public.orders: expected at least 100 row(s), found 1",
+        )
+
+    def test_every_failure_is_reported_at_once(self) -> None:
+        dump = SOURCE.make_dump(orders_sql("timestamptz", "now()"))
+        config = self.write_config(
+            '[tables]\n"public.users" = { min_rows = 1 }\n'
+            f'"{ORDERS_TABLE}" = {{ min_rows = 5000 }}\n'
+        )
+        result = run_checker(str(dump), "--config", str(config))
+        self.assertFails(result, "2 checks failed")
+        self.assertIn("table public.users: expected at least 1 row(s), table not found", result.stderr)
+        self.assertIn("table public.orders: expected at least 5000 row(s), found 1000", result.stderr)
+
+    def test_unlisted_table_is_not_checked(self) -> None:
+        dump = SOURCE.make_dump(
+            orders_sql("timestamptz", "now()")
+            + " CREATE TABLE public.invoices (id int);"
+        )
+        config = self.write_config(f'[tables]\n"{ORDERS_TABLE}" = {{ min_rows = 1 }}\n')
+        self.assertPasses(run_checker(str(dump), "--config", str(config)))
+
+    def test_config_combines_with_fresh(self) -> None:
+        dump = SOURCE.make_dump(orders_sql("timestamptz", "now()"))
+        config = self.write_config(f'[tables]\n"{ORDERS_TABLE}" = {{ min_rows = 100 }}\n')
+        result = run_checker(str(dump), "--config", str(config), *FRESH)
+        self.assertPasses(result)
+        self.assertIn("Freshness: newest value is 0.0 h old", result.stdout)
+
+    def test_config_and_fresh_failures_are_reported_together(self) -> None:
+        dump = SOURCE.make_dump(orders_sql("timestamptz", "now() - interval '48 hours'"))
+        config = self.write_config('[tables]\n"public.users" = { min_rows = 1 }\n')
+        result = run_checker(str(dump), "--config", str(config), *FRESH)
+        self.assertFails(result, "table public.users: expected at least 1 row(s), table not found")
+        self.assertIn("backup too old", result.stderr)
+
+    def test_config_combines_with_image(self) -> None:
+        dump = SOURCE.make_dump(orders_sql("timestamptz", "now()"))
+        config = self.write_config(f'[tables]\n"{ORDERS_TABLE}" = {{ min_rows = 100 }}\n')
+        result = run_checker(
+            str(dump), "--config", str(config), "--image", "postgres:19-alpine"
+        )
+        self.assertPasses(result)
+
+    def test_invalid_config_fails_before_docker(self) -> None:
+        config = self.write_config('[tables]\n"public.users" = { min_rows = -1 }\n')
+        result = run_checker(str(Path(__file__)), "--config", str(config), offline=True)
+        self.assertFails(result, "public.users: min_rows must be an integer >= 0, got -1")
+
+    def test_missing_config_fails_before_docker(self) -> None:
+        missing = SOURCE.directory / "absent.toml"
+        result = run_checker(str(Path(__file__)), "--config", str(missing), offline=True)
+        self.assertFails(result, "config file not found")
