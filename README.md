@@ -116,6 +116,8 @@ least a minimum number of rows. Tables that are not listed are not checked.
 ```
 
 - Each table is written `"schema.table"` and matched exactly, case included.
+- A partitioned table can be listed by its parent name; its rows are the sum of
+  all its partitions. Listing a partition directly counts that partition alone.
 - `min_rows` is required and must be an integer greater than or equal to 0.
   `min_rows = 0` only requires that the table exists.
 - Row counts are exact (`count(*)`), not estimates. They are taken on the
@@ -171,7 +173,6 @@ dumpster proves that a backup restores, that it contains tables and rows, and
 data is correct.
 
 - Only the custom format works (`pg_dump -Fc`)
-- A partitioned table is not found under its parent name; list its partitions instead (for example `public.events_2026`)
 - Dates without a time zone (`date`, `timestamp`) are read as UTC, so their age can be off by a few hours
 - The image must have the same major version as the `pg_dump` that made the dump, or a newer one
 - With Docker installed from snap, dumps outside your home directory (for example in `/tmp`) can be invisible to `docker cp`; move them under your home directory
