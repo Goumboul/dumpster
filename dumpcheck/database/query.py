@@ -42,3 +42,23 @@ def list_tables(name: str) -> list[tuple[str, str]]:
 def count_rows(name: str, schema: str, table: str) -> int:
     sql = f"SELECT count(*) FROM ONLY {quote_identifier(schema)}.{quote_identifier(table)}"
     return int(psql(name, sql).strip())
+
+
+def list_partitions(name: str) -> dict[tuple[str, str], list[tuple[str, str]]]:
+    sql = (
+        "SELECT n.nspname, pc.relname, ln.nspname, lc.relname "
+        "FROM pg_catalog.pg_class pc "
+        "JOIN pg_catalog.pg_namespace n ON n.oid = pc.relnamespace "
+        "LEFT JOIN LATERAL pg_catalog.pg_partition_tree(pc.oid) pt "
+        "ON pt.isleaf AND pt.relid <> pc.oid "
+        "LEFT JOIN pg_catalog.pg_class lc ON lc.oid = pt.relid AND lc.relkind = 'r' "
+        "LEFT JOIN pg_catalog.pg_namespace ln ON ln.oid = lc.relnamespace "
+        f"WHERE pc.relkind = 'p' AND {SYSTEM_SCHEMA_FILTER}"
+    )
+    partitions: dict[tuple[str, str], list[tuple[str, str]]] = {}
+    for line in psql(name, sql).splitlines():
+        parent_schema, parent_table, leaf_schema, leaf_table = line.split("\t")
+        leaves = partitions.setdefault((parent_schema, parent_table), [])
+        if leaf_table:
+            leaves.append((leaf_schema, leaf_table))
+    return partitions

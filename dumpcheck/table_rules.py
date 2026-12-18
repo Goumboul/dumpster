@@ -47,12 +47,24 @@ def parse_table_rule(name: str, value: object) -> TableRule:
     return TableRule(parts[0], parts[1], min_rows)
 
 
+def count_rule_rows(
+    counts: dict[tuple[str, str], int],
+    partitions: dict[tuple[str, str], list[tuple[str, str]]],
+    key: tuple[str, str],
+) -> int | None:
+    if key in partitions:
+        return sum(counts.get(leaf, 0) for leaf in partitions[key])
+    return counts.get(key)
+
+
 def check_table_rules(
-    counts: dict[tuple[str, str], int], rules: tuple[TableRule, ...]
+    counts: dict[tuple[str, str], int],
+    partitions: dict[tuple[str, str], list[tuple[str, str]]],
+    rules: tuple[TableRule, ...],
 ) -> list[str]:
     problems: list[str] = []
     for rule in rules:
-        found = counts.get((rule.schema, rule.table))
+        found = count_rule_rows(counts, partitions, (rule.schema, rule.table))
         if found is None:
             problems.append(
                 f"table {rule.name}: expected at least {rule.min_rows} row(s), table not found"

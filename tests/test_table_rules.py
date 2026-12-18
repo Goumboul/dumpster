@@ -87,10 +87,10 @@ class CheckTableRulesTests(unittest.TestCase):
     def test_all_tables_ok_gives_no_problem(self) -> None:
         counts = {("public", "users"): 1, ("public", "orders"): 100}
         rules = (TableRule("public", "users", 1), TableRule("public", "orders", 100))
-        self.assertEqual(check_table_rules(counts, rules), [])
+        self.assertEqual(check_table_rules(counts, {}, rules), [])
 
     def test_missing_table_is_reported(self) -> None:
-        problems = check_table_rules({}, (TableRule("public", "users", 1),))
+        problems = check_table_rules({}, {}, (TableRule("public", "users", 1),))
         self.assertEqual(
             problems,
             ["table public.users: expected at least 1 row(s), table not found"],
@@ -98,7 +98,7 @@ class CheckTableRulesTests(unittest.TestCase):
 
     def test_table_under_minimum_is_reported(self) -> None:
         counts = {("public", "orders"): 3}
-        problems = check_table_rules(counts, (TableRule("public", "orders", 100),))
+        problems = check_table_rules(counts, {}, (TableRule("public", "orders", 100),))
         self.assertEqual(
             problems,
             ["table public.orders: expected at least 100 row(s), found 3"],
@@ -110,15 +110,46 @@ class CheckTableRulesTests(unittest.TestCase):
             TableRule("public", "users", 1),
             TableRule("public", "orders", 100),
         )
-        self.assertEqual(len(check_table_rules(counts, rules)), 2)
+        self.assertEqual(len(check_table_rules(counts, {}, rules)), 2)
 
     def test_zero_min_rows_only_requires_existence(self) -> None:
         counts = {("public", "log"): 0}
-        self.assertEqual(check_table_rules(counts, (TableRule("public", "log", 0),)), [])
+        self.assertEqual(check_table_rules(counts, {}, (TableRule("public", "log", 0),)), [])
 
     def test_unlisted_table_is_not_checked(self) -> None:
         counts = {("public", "users"): 1, ("public", "invoices"): 0}
-        self.assertEqual(check_table_rules(counts, (TableRule("public", "users", 1),)), [])
+        self.assertEqual(
+            check_table_rules(counts, {}, (TableRule("public", "users", 1),)), []
+        )
+
+    def test_partitioned_parent_sums_its_partitions(self) -> None:
+        counts = {("public", "events_2026"): 1, ("public", "events_2027"): 1}
+        partitions = {
+            ("public", "events"): [("public", "events_2026"), ("public", "events_2027")]
+        }
+        rules = (TableRule("public", "events", 2),)
+        self.assertEqual(check_table_rules(counts, partitions, rules), [])
+
+    def test_partitioned_parent_under_minimum_is_reported(self) -> None:
+        counts = {("public", "events_2026"): 1, ("public", "events_2027"): 1}
+        partitions = {
+            ("public", "events"): [("public", "events_2026"), ("public", "events_2027")]
+        }
+        problems = check_table_rules(counts, partitions, (TableRule("public", "events", 3),))
+        self.assertEqual(
+            problems,
+            ["table public.events: expected at least 3 row(s), found 2"],
+        )
+
+    def test_partitioned_parent_without_partitions_has_no_rows(self) -> None:
+        partitions = {("public", "logs"): []}
+        self.assertEqual(
+            check_table_rules({}, partitions, (TableRule("public", "logs", 0),)), []
+        )
+        self.assertEqual(
+            check_table_rules({}, partitions, (TableRule("public", "logs", 1),)),
+            ["table public.logs: expected at least 1 row(s), found 0"],
+        )
 
 
 if __name__ == "__main__":
