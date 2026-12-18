@@ -19,7 +19,8 @@ from dumpcheck.database.freshness import FreshnessRule, check_freshness, parse_f
 from dumpcheck.database.query import count_rows, list_tables
 from dumpcheck.database.restore import restore_dump
 from dumpcheck.database.verify import verify_restore
-from dumpcheck.errors import CheckError
+from dumpcheck.errors import CheckError, join_failures
+from dumpcheck.table_rules import TableRule, check_table_rules, load_table_rules
 
 
 @dataclass(frozen=True)
@@ -27,6 +28,7 @@ class Options:
     dump: Path
     freshness: FreshnessRule | None
     image: str
+    table_rules: tuple[TableRule, ...]
 
 
 class CheckParser(argparse.ArgumentParser):
@@ -59,6 +61,7 @@ def build_parser() -> CheckParser:
     parser.add_argument("--fresh", metavar="schema.table.column")
     parser.add_argument("--max-age-hours", type=positive_hours, metavar="N")
     parser.add_argument("--image", default=IMAGE, metavar="IMAGE")
+    parser.add_argument("--config", type=Path, metavar="FILE")
     return parser
 
 
@@ -69,7 +72,8 @@ def parse_args(argv: list[str]) -> Options:
     freshness = None
     if args.fresh is not None:
         freshness = parse_freshness_rule(args.fresh, args.max_age_hours)
-    return Options(args.dump, freshness, args.image)
+    table_rules = load_table_rules(args.config) if args.config is not None else ()
+    return Options(args.dump, freshness, args.image, table_rules)
 
 
 def check_dump_exists(dump: Path) -> None:
@@ -102,11 +106,18 @@ def main(argv: list[str]) -> int:
         copy_dump(name, options.dump)
         restore_dump(name)
         tables = list_tables(name)
-        total_rows = sum(count_rows(name, schema, table) for schema, table in tables)
+        counts = {(schema, table): count_rows(name, schema, table) for schema, table in tables}
+        total_rows = sum(counts.values())
         verify_restore(tables, total_rows)
+        failures = check_table_rules(counts, options.table_rules)
         age = None
         if options.freshness is not None:
-            age = check_freshness(name, options.freshness)
+            try:
+                age = check_freshness(name, options.freshness)
+            except CheckError as error:
+                failures.append(str(error))
+        if failures:
+            raise CheckError(join_failures(failures))
         report_success(len(tables), total_rows, options.freshness, age)
         return 0
     except CheckError as error:

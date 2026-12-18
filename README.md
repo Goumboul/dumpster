@@ -10,7 +10,7 @@ data is recent, then deletes the container and its data.
 
 ## Requirements
 
-- Python 3.10+
+- Python 3.11+
 - Docker
 
 PostgreSQL does not need to be installed on your machine.
@@ -98,10 +98,56 @@ Freshness: newest value is 0.0 h old (limit 24 h)
 | `--fresh schema.table.column` | Column that must contain a recent value. Must be a `date`, `timestamp` or `timestamptz`. Must be used with `--max-age-hours` |
 | `--max-age-hours N` | Maximum age of the newest value of `--fresh`, in hours. Must be used with `--fresh` |
 | `--image IMAGE` | PostgreSQL image to restore into. Default: `postgres:19` |
+| `--config FILE` | TOML file listing the tables to check and their minimum row count. See [Table rules](#table-rules) |
 
 The `--fresh` check fails if the column is missing or has the wrong type, if it
 holds only `NULL`, if its newest value is older than the limit, or if its newest
 value is in the future.
+
+## Table rules
+
+`--config FILE` checks that the tables listed in a TOML file exist and have at
+least a minimum number of rows. Tables that are not listed are not checked.
+
+```toml
+[tables]
+"public.users" = { min_rows = 1 }
+"public.orders" = { min_rows = 100 }
+```
+
+- Each table is written `"schema.table"` and matched exactly, case included.
+- `min_rows` is required and must be an integer greater than or equal to 0.
+  `min_rows = 0` only requires that the table exists.
+- Row counts are exact (`count(*)`), not estimates. They are taken on the
+  restored copy in the throwaway container, not on your database. dumpster
+  already counts every table to check that the dump has rows, so `--config`
+  adds no extra scan. On a very large table, that scan is the slowest part of
+  the check.
+- An invalid config file fails before Docker starts.
+
+A passing check, with the example file in `examples/tables.toml`:
+
+```bash
+python3 main.py backup.dump --config examples/tables.toml
+```
+
+```
+OK: 1 table(s), 1000 row(s)
+```
+
+A failing check reports every problem at once. With this config:
+
+```toml
+[tables]
+"public.users" = { min_rows = 1 }
+"public.clients" = { min_rows = 5000 }
+```
+
+```
+Error: 2 checks failed:
+  - table public.users: expected at least 1 row(s), table not found
+  - table public.clients: expected at least 5000 row(s), found 1000
+```
 
 ## Installation
 
@@ -125,6 +171,7 @@ dumpster proves that a backup restores, that it contains tables and rows, and
 data is correct.
 
 - Only the custom format works (`pg_dump -Fc`)
+- A partitioned table is not found under its parent name; list its partitions instead (for example `public.events_2026`)
 - Dates without a time zone (`date`, `timestamp`) are read as UTC, so their age can be off by a few hours
 - The image must have the same major version as the `pg_dump` that made the dump, or a newer one
 - With Docker installed from snap, dumps outside your home directory (for example in `/tmp`) can be invisible to `docker cp`; move them under your home directory
@@ -149,5 +196,4 @@ in the repository, and check that no container is left behind.
 
 ## Next
 
-- Config file with the expected tables and row counts
 - Restore time
