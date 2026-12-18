@@ -10,7 +10,7 @@ data is recent, then deletes the container and its data.
 
 ## Requirements
 
-- Python 3.10+
+- Python 3.11+
 - Docker
 
 PostgreSQL does not need to be installed on your machine.
