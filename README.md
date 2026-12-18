@@ -1,5 +1,7 @@
 # dumpster
 
+[![Tests](https://github.com/Goumboul/dumpster/actions/workflows/test.yml/badge.svg)](https://github.com/Goumboul/dumpster/actions/workflows/test.yml)
+
 A backup you have never restored is not a backup.
 
 dumpster restores your PostgreSQL dump (`pg_dump -Fc`) in a throwaway Docker
