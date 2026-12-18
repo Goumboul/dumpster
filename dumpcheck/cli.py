@@ -16,7 +16,7 @@ from dumpcheck.container.lifecycle import (
     wait_for_postgres,
 )
 from dumpcheck.database.freshness import FreshnessRule, check_freshness, parse_freshness_rule
-from dumpcheck.database.query import count_rows, list_tables
+from dumpcheck.database.query import count_rows, list_partitions, list_tables
 from dumpcheck.database.restore import restore_dump
 from dumpcheck.database.verify import verify_restore
 from dumpcheck.errors import CheckError, join_failures
@@ -109,7 +109,8 @@ def main(argv: list[str]) -> int:
         counts = {(schema, table): count_rows(name, schema, table) for schema, table in tables}
         total_rows = sum(counts.values())
         verify_restore(tables, total_rows)
-        failures = check_table_rules(counts, options.table_rules)
+        partitions = list_partitions(name) if options.table_rules else {}
+        failures = check_table_rules(counts, partitions, options.table_rules)
         age = None
         if options.freshness is not None:
             try:

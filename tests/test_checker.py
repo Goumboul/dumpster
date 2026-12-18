@@ -270,3 +270,34 @@ class ConfigTests(unittest.TestCase):
         missing = SOURCE.directory / "absent.toml"
         result = run_checker(str(Path(__file__)), "--config", str(missing), offline=True)
         self.assertFails(result, "config file not found")
+
+    def test_partitioned_parent_counts_all_partitions(self) -> None:
+        dump = SOURCE.make_dump(PARTITIONED_SQL)
+        config = self.write_config('[tables]\n"public.events" = { min_rows = 2 }\n')
+        result = run_checker(str(dump), "--config", str(config))
+        self.assertPasses(result)
+        self.assertIn("OK: 1 table(s), 2 row(s)", result.stdout)
+
+    def test_partitioned_parent_under_minimum_fails(self) -> None:
+        dump = SOURCE.make_dump(PARTITIONED_SQL)
+        config = self.write_config('[tables]\n"public.events" = { min_rows = 3 }\n')
+        self.assertFails(
+            run_checker(str(dump), "--config", str(config)),
+            "table public.events: expected at least 3 row(s), found 2",
+        )
+
+    def test_listed_partition_is_counted_alone(self) -> None:
+        dump = SOURCE.make_dump(PARTITIONED_SQL)
+        config = self.write_config('[tables]\n"public.events_2026" = { min_rows = 2 }\n')
+        self.assertPasses(run_checker(str(dump), "--config", str(config)))
+
+    def test_empty_partitioned_parent_has_no_rows(self) -> None:
+        dump = SOURCE.make_dump(
+            orders_sql("timestamptz", "now()")
+            + " CREATE TABLE public.logs (id int, created_at timestamptz) PARTITION BY RANGE (created_at);"
+        )
+        config = self.write_config('[tables]\n"public.logs" = { min_rows = 1 }\n')
+        self.assertFails(
+            run_checker(str(dump), "--config", str(config)),
+            "table public.logs: expected at least 1 row(s), found 0",
+        )
