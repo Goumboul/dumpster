@@ -25,6 +25,7 @@ python3 main.py backup.dump
 
 ```
 OK: 1 table(s), 1000 row(s)
+Restore: 0.2 s
 ```
 
 A dump that restores with no table:
@@ -34,6 +35,7 @@ python3 main.py empty.dump
 ```
 
 ```
+Restore: 0.2 s
 Error: invalid restore: no table outside system schemas
 ```
 
@@ -47,6 +49,10 @@ python3 main.py corrupted.dump
 Error: pg_restore failed. Possible cause: unreadable file or not in custom format. Original error:
 pg_restore: error: could not read from input file: end of file
 ```
+
+`Restore` is the time `pg_restore` took inside the container. It does not
+include starting the container or downloading the image. It is shown when the
+restore finishes, even if a later check fails.
 
 The exit code is `0` when the check passes and `1` when it fails.
 
@@ -74,11 +80,13 @@ Without `--fresh`, it passes:
 
 ```
 OK: 2 table(s), 2 row(s)
+Restore: 0.2 s
 ```
 
 With `--fresh public.Card.createdAt --max-age-hours 24`, it fails:
 
 ```
+Restore: 0.2 s
 Error: invalid restore: no non-NULL value in public.Card.createdAt
 ```
 
@@ -87,6 +95,7 @@ passes:
 
 ```
 OK: 2 table(s), 2 row(s)
+Restore: 0.2 s
 Freshness: newest value is 0.0 h old (limit 24 h)
 ```
 
@@ -135,6 +144,7 @@ python3 main.py backup.dump --config examples/tables.toml
 
 ```
 OK: 1 table(s), 1000 row(s)
+Restore: 0.2 s
 ```
 
 A failing check reports every problem at once. With this config:
@@ -146,6 +156,7 @@ A failing check reports every problem at once. With this config:
 ```
 
 ```
+Restore: 0.2 s
 Error: 2 checks failed:
   - table public.users: expected at least 1 row(s), table not found
   - table public.clients: expected at least 5000 row(s), found 1000
@@ -194,7 +205,3 @@ python3 -m unittest -v
 
 The tests need Docker. They create their dumps in a disposable container, never
 in the repository, and check that no container is left behind.
-
-## Next
-
-- Restore time

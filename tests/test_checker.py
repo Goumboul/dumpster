@@ -1,6 +1,8 @@
+import re
 import shutil
 import subprocess
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -37,6 +39,8 @@ PARTITIONED_SQL: str = (
 
 
 FRESH: list[str] = ["--fresh", "public.orders.created_at", "--max-age-hours", "24"]
+
+RESTORE_LINE: re.Pattern[str] = re.compile(r"^Restore: (\d+\.\d) s$")
 
 
 class CheckerTests(unittest.TestCase):
@@ -87,6 +91,36 @@ class CheckerTests(unittest.TestCase):
         self.assertPasses(result)
         self.assertIn("OK: 1 table(s), 2 row(s)", result.stdout)
         self.assertIn("Freshness:", result.stdout)
+
+    def test_good_dump_shows_restore_time_before_freshness(self) -> None:
+        dump = SOURCE.make_dump(orders_sql("timestamptz", "now()"))
+        started = time.monotonic()
+        result = run_checker(str(dump), *FRESH)
+        elapsed = time.monotonic() - started
+        self.assertPasses(result)
+        lines = result.stdout.splitlines()
+        self.assertEqual(lines[0], "OK: 1 table(s), 1000 row(s)")
+        match = RESTORE_LINE.match(lines[1])
+        self.assertIsNotNone(match, result.stdout)
+        self.assertGreater(float(match.group(1)), 0)
+        self.assertLess(float(match.group(1)), elapsed)
+        self.assertTrue(lines[2].startswith("Freshness:"), result.stdout)
+
+    def test_failed_check_after_restore_shows_restore_time(self) -> None:
+        dump = SOURCE.make_dump("")
+        result = run_checker(str(dump))
+        self.assertFails(result, "no table outside system schemas")
+        self.assertRegex(result.stderr, r"(?m)^Restore: \d+\.\d s$")
+        self.assertLess(result.stderr.index("Restore:"), result.stderr.index("Error:"))
+
+    def test_failed_restore_shows_no_restore_time(self) -> None:
+        dump = SOURCE.make_dump(orders_sql("timestamptz", "now()"))
+        content = dump.read_bytes()
+        truncated = SOURCE.directory / "restore-time-truncated.dump"
+        truncated.write_bytes(content[: len(content) // 2])
+        result = run_checker(str(truncated))
+        self.assertFails(result, "pg_restore failed")
+        self.assertNotIn("Restore:", result.stdout + result.stderr)
 
     def test_recent_data_passes_freshness(self) -> None:
         dump = SOURCE.make_dump(orders_sql("timestamptz", "now()"))

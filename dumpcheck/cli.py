@@ -81,13 +81,18 @@ def check_dump_exists(dump: Path) -> None:
         raise CheckError(f"file not found: {dump}")
 
 
-def report_error(error: CheckError) -> int:
+def report_error(error: CheckError, restore_seconds: float | None = None) -> int:
+    if restore_seconds is not None:
+        print(f"Restore: {restore_seconds:.1f} s", file=sys.stderr)
     print(f"Error: {error}", file=sys.stderr)
     return 1
 
 
-def report_success(tables: int, rows: int, rule: FreshnessRule | None, age: float | None) -> None:
+def report_success(
+    tables: int, rows: int, restore_seconds: float, rule: FreshnessRule | None, age: float | None
+) -> None:
     print(f"OK: {tables} table(s), {rows} row(s)")
+    print(f"Restore: {restore_seconds:.1f} s")
     if rule is not None and age is not None:
         print(f"Freshness: newest value is {age:.1f} h old (limit {rule.max_age_hours:g} h)")
 
@@ -100,11 +105,12 @@ def main(argv: list[str]) -> int:
     except CheckError as error:
         return report_error(error)
     name = make_container_name()
+    restore_seconds: float | None = None
     try:
         start_container(name, options.image)
         wait_for_postgres(name)
         copy_dump(name, options.dump)
-        restore_dump(name)
+        restore_seconds = restore_dump(name)
         tables = list_tables(name)
         counts = {(schema, table): count_rows(name, schema, table) for schema, table in tables}
         total_rows = sum(counts.values())
@@ -119,10 +125,10 @@ def main(argv: list[str]) -> int:
                 failures.append(str(error))
         if failures:
             raise CheckError(join_failures(failures))
-        report_success(len(tables), total_rows, options.freshness, age)
+        report_success(len(tables), total_rows, restore_seconds, options.freshness, age)
         return 0
     except CheckError as error:
-        return report_error(error)
+        return report_error(error, restore_seconds)
     except KeyboardInterrupt:
         print("Error: interrupted", file=sys.stderr)
         return 1
