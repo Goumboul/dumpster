@@ -1,0 +1,51 @@
+name: Action test
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  action:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start source database
+        run: docker run -d --name source -e POSTGRES_HOST_AUTH_METHOD=trust postgres:19
+      - name: Wait for source database
+        run: |
+          for _ in $(seq 60); do
+            if docker exec source pg_isready -h 127.0.0.1; then exit 0; fi
+            sleep 1
+          done
+          exit 1
+      - name: Create dump
+        run: |
+          docker exec source createdb -U postgres app
+          docker exec source psql -X -q -v ON_ERROR_STOP=1 -U postgres -d app \
+            -c "CREATE TABLE public.orders (id int, created_at timestamptz); INSERT INTO public.orders SELECT g, now() FROM generate_series(1, 1000) g;"
+          docker exec source pg_dump -Fc -U postgres app > backup.dump
+      - name: Action passes on a fresh dump
+        uses: ./
+        with:
+          dump: backup.dump
+          fresh: public.orders.created_at
+          max-age-hours: 24
+      - name: Action fails on a slow restore
+        id: slow
+        continue-on-error: true
+        uses: ./
+        with:
+          dump: backup.dump
+          max-restore-seconds: 0.001
+      - name: Check that the slow case failed
+        env:
+          OUTCOME: ${{ steps.slow.outcome }}
+        run: |
+          if [ "$OUTCOME" != "failure" ]; then
+            echo "expected the slow restore to fail, got: $OUTCOME"
+            exit 1
+          fi
+      - name: Remove source database
+        if: always()
+        run: docker rm -f -v source
