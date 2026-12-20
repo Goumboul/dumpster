@@ -213,6 +213,44 @@ class CheckerTests(unittest.TestCase):
         )
         self.assertFails(result, "must be a finite number greater than 0")
 
+    def test_slow_restore_fails(self) -> None:
+        dump = SOURCE.make_dump(orders_sql("timestamptz", "now()"))
+        result = run_checker(str(dump), "--max-restore-seconds", "0.001")
+        self.assertFails(result, "restore too slow:")
+        self.assertIn("(limit 0.001 s)", result.stderr)
+
+    def test_slow_restore_shows_restore_time_before_error(self) -> None:
+        dump = SOURCE.make_dump(orders_sql("timestamptz", "now()"))
+        result = run_checker(str(dump), "--max-restore-seconds", "0.001")
+        self.assertFails(result, "restore too slow:")
+        self.assertRegex(result.stderr, r"(?m)^Restore: \d+\.\d s$")
+        self.assertLess(result.stderr.index("Restore:"), result.stderr.index("Error:"))
+
+    def test_restore_within_limit_passes(self) -> None:
+        dump = SOURCE.make_dump(orders_sql("timestamptz", "now()"))
+        result = run_checker(str(dump), "--max-restore-seconds", "3600")
+        self.assertPasses(result)
+        self.assertRegex(result.stdout, r"(?m)^Restore: \d+\.\d s$")
+
+    def test_decimal_restore_limit_is_accepted(self) -> None:
+        dump = Path(__file__)
+        self.assertEqual(
+            parse_args([str(dump), "--max-restore-seconds", "0.5"]).max_restore_seconds, 0.5
+        )
+
+    def test_invalid_restore_limit_fails_before_docker(self) -> None:
+        for value, message in [
+            ("0", "must be a finite number greater than 0"),
+            ("-1", "must be a finite number greater than 0"),
+            ("inf", "must be a finite number greater than 0"),
+            ("abc", "expects a number"),
+        ]:
+            with self.subTest(value=value):
+                result = run_checker(
+                    str(Path(__file__)), "--max-restore-seconds", value, offline=True
+                )
+                self.assertFails(result, message)
+
 
 ORDERS_TABLE: str = "public.orders"
 
@@ -335,3 +373,14 @@ class ConfigTests(unittest.TestCase):
             run_checker(str(dump), "--config", str(config)),
             "table public.logs: expected at least 1 row(s), found 0",
         )
+
+    def test_slow_restore_reported_with_config_and_fresh(self) -> None:
+        dump = SOURCE.make_dump(orders_sql("timestamptz", "now() - interval '48 hours'"))
+        config = self.write_config('[tables]\n"public.users" = { min_rows = 1 }\n')
+        result = run_checker(
+            str(dump), "--config", str(config), *FRESH, "--max-restore-seconds", "0.001"
+        )
+        self.assertFails(result, "3 checks failed")
+        self.assertIn("table public.users: expected at least 1 row(s), table not found", result.stderr)
+        self.assertIn("backup too old", result.stderr)
+        self.assertIn("restore too slow:", result.stderr)

@@ -29,6 +29,7 @@ class Options:
     freshness: FreshnessRule | None
     image: str
     table_rules: tuple[TableRule, ...]
+    max_restore_seconds: float | None
 
 
 class CheckParser(argparse.ArgumentParser):
@@ -45,23 +46,24 @@ def ignore_termination_signals() -> None:
     signal.signal(signal.SIGTERM, signal.SIG_IGN)
 
 
-def positive_hours(text: str) -> float:
+def positive_number(text: str) -> float:
     try:
-        hours = float(text)
+        number = float(text)
     except ValueError:
         raise argparse.ArgumentTypeError(f"expects a number, got {text!r}") from None
-    if not math.isfinite(hours) or hours <= 0:
+    if not math.isfinite(number) or number <= 0:
         raise argparse.ArgumentTypeError(f"must be a finite number greater than 0, got {text}")
-    return hours
+    return number
 
 
 def build_parser() -> CheckParser:
     parser = CheckParser(description="Check that a PostgreSQL dump restores with data in it.")
     parser.add_argument("dump", type=Path, metavar="file.dump")
     parser.add_argument("--fresh", metavar="schema.table.column")
-    parser.add_argument("--max-age-hours", type=positive_hours, metavar="N")
+    parser.add_argument("--max-age-hours", type=positive_number, metavar="N")
     parser.add_argument("--image", default=IMAGE, metavar="IMAGE")
     parser.add_argument("--config", type=Path, metavar="FILE")
+    parser.add_argument("--max-restore-seconds", type=positive_number, metavar="N")
     return parser
 
 
@@ -73,12 +75,18 @@ def parse_args(argv: list[str]) -> Options:
     if args.fresh is not None:
         freshness = parse_freshness_rule(args.fresh, args.max_age_hours)
     table_rules = load_table_rules(args.config) if args.config is not None else ()
-    return Options(args.dump, freshness, args.image, table_rules)
+    return Options(args.dump, freshness, args.image, table_rules, args.max_restore_seconds)
 
 
 def check_dump_exists(dump: Path) -> None:
     if not dump.is_file():
         raise CheckError(f"file not found: {dump}")
+
+
+def check_restore_time(seconds: float, limit: float | None) -> str | None:
+    if limit is None or seconds <= limit:
+        return None
+    return f"restore too slow: {seconds:.1f} s (limit {limit:g} s)"
 
 
 def report_error(error: CheckError, restore_seconds: float | None = None) -> int:
@@ -117,6 +125,9 @@ def main(argv: list[str]) -> int:
         verify_restore(tables, total_rows)
         partitions = list_partitions(name) if options.table_rules else {}
         failures = check_table_rules(counts, partitions, options.table_rules)
+        slow = check_restore_time(restore_seconds, options.max_restore_seconds)
+        if slow is not None:
+            failures.insert(0, slow)
         age = None
         if options.freshness is not None:
             try:
