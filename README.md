@@ -175,6 +175,40 @@ Error: 2 checks failed:
   - table public.clients: expected at least 5000 row(s), found 1000
 ```
 
+## GitHub Action
+
+dumpster is also a GitHub Action. It runs on `ubuntu-latest`, which already has
+Docker. Add a step after the step that creates the dump:
+
+```yaml
+- uses: Goumboul/dumpster@v1
+  with:
+    dump: backup.dump
+    fresh: public.orders.created_at
+    max-age-hours: 24
+```
+
+The step fails when the check fails, like the command line does. Each input
+maps to the option of the same name, without the `--`:
+
+| Input | Option | Required |
+| --- | --- | --- |
+| `dump` | `file.dump` | yes |
+| `fresh` | `--fresh` | no, needs `max-age-hours` |
+| `max-age-hours` | `--max-age-hours` | no, needs `fresh` |
+| `image` | `--image` | no |
+| `config` | `--config` | no |
+| `max-restore-seconds` | `--max-restore-seconds` | no |
+
+An input left empty is not passed to dumpster, so the default applies.
+
+`dump` and `config` are paths relative to the root of the repository. The dump
+must already exist when the step runs: create it in an earlier step with
+`pg_dump -Fc`, or check it out. It must be in custom format.
+
+`@v1` follows the latest `v1.x.y` release. Use `@v1.3.0` to pin an exact
+release, or a full commit SHA if your workflow must not change without review.
+
 ## Installation
 
 ```bash

@@ -1,0 +1,52 @@
+name: dumpster
+description: Check that a PostgreSQL dump (pg_dump -Fc) restores with data in it.
+
+inputs:
+  dump:
+    description: Dump in custom format (pg_dump -Fc) to check, relative to the repository root.
+    required: true
+  fresh:
+    description: Column that must contain a recent value, as schema.table.column. Needs max-age-hours.
+    required: false
+    default: ""
+  max-age-hours:
+    description: Maximum age of the newest value of fresh, in hours. Needs fresh.
+    required: false
+    default: ""
+  image:
+    description: PostgreSQL image to restore into. Default is the dumpster default image.
+    required: false
+    default: ""
+  config:
+    description: TOML file listing the tables to check and their minimum row count.
+    required: false
+    default: ""
+  max-restore-seconds:
+    description: Maximum time pg_restore may take, in seconds. Decimals are accepted.
+    required: false
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: "3.11"
+    - name: Check dump
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        DUMP: ${{ inputs.dump }}
+        FRESH: ${{ inputs.fresh }}
+        MAX_AGE_HOURS: ${{ inputs.max-age-hours }}
+        IMAGE: ${{ inputs.image }}
+        CONFIG: ${{ inputs.config }}
+        MAX_RESTORE_SECONDS: ${{ inputs.max-restore-seconds }}
+      run: |
+        args=("$DUMP")
+        if [ -n "$FRESH" ]; then args+=(--fresh "$FRESH"); fi
+        if [ -n "$MAX_AGE_HOURS" ]; then args+=(--max-age-hours "$MAX_AGE_HOURS"); fi
+        if [ -n "$IMAGE" ]; then args+=(--image "$IMAGE"); fi
+        if [ -n "$CONFIG" ]; then args+=(--config "$CONFIG"); fi
+        if [ -n "$MAX_RESTORE_SECONDS" ]; then args+=(--max-restore-seconds "$MAX_RESTORE_SECONDS"); fi
+        python3 "$ACTION_PATH/main.py" "${args[@]}"
