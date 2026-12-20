@@ -50,6 +50,18 @@ Error: pg_restore failed. Possible cause: unreadable file or not in custom forma
 pg_restore: error: could not read from input file: end of file
 ```
 
+A restore slower than the limit set with `--max-restore-seconds` (the limit is
+set low here to force the failure):
+
+```bash
+python3 main.py backup.dump --max-restore-seconds 0.001
+```
+
+```
+Restore: 0.2 s
+Error: restore too slow: 0.2 s (limit 0.001 s)
+```
+
 `Restore` is the time `pg_restore` took inside the container. It does not
 include starting the container or downloading the image. It is shown when the
 restore finishes, even if a later check fails.
@@ -108,6 +120,7 @@ Freshness: newest value is 0.0 h old (limit 24 h)
 | `--max-age-hours N` | Maximum age of the newest value of `--fresh`, in hours. Must be used with `--fresh` |
 | `--image IMAGE` | PostgreSQL image to restore into. Default: `postgres:19` |
 | `--config FILE` | TOML file listing the tables to check and their minimum row count. See [Table rules](#table-rules) |
+| `--max-restore-seconds N` | Maximum time `pg_restore` may take, in seconds. Decimals are accepted. The check fails if the restore takes longer |
 
 The `--fresh` check fails if the column is missing or has the wrong type, if it
 holds only `NULL`, if its newest value is older than the limit, or if its newest
