@@ -384,3 +384,21 @@ class ConfigTests(unittest.TestCase):
         self.assertIn("table public.users: expected at least 1 row(s), table not found", result.stderr)
         self.assertIn("backup too old", result.stderr)
         self.assertIn("restore too slow:", result.stderr)
+
+    def test_each_table_keeps_its_own_count(self) -> None:
+        dump = SOURCE.make_dump(
+            "CREATE TABLE public.small (id int); "
+            "INSERT INTO public.small SELECT generate_series(1, 3); "
+            "CREATE TABLE public.empty (id int); "
+            'CREATE TABLE public."a ""b"" ; c d" (id int); '
+            'INSERT INTO public."a ""b"" ; c d" SELECT generate_series(1, 5);'
+        )
+        config = self.write_config(
+            '[tables]\n"public.small" = { min_rows = 4 }\n"public.empty" = { min_rows = 1 }\n'
+            '"public.a \\"b\\" ; c d" = { min_rows = 6 }\n'
+        )
+        result = run_checker(str(dump), "--config", str(config))
+        self.assertFails(result, "3 checks failed")
+        self.assertIn("table public.small: expected at least 4 row(s), found 3", result.stderr)
+        self.assertIn("table public.empty: expected at least 1 row(s), found 0", result.stderr)
+        self.assertIn('table public.a "b" ; c d: expected at least 6 row(s), found 5', result.stderr)

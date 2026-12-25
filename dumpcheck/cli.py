@@ -120,7 +120,7 @@ def main(argv: list[str]) -> int:
         copy_dump(name, options.dump)
         restore_seconds = restore_dump(name)
         tables = list_tables(name)
-        counts = {(schema, table): count_rows(name, schema, table) for schema, table in tables}
+        counts = count_rows(name, tables)
         total_rows = sum(counts.values())
         verify_restore(tables, total_rows)
         partitions = list_partitions(name) if options.table_rules else {}

@@ -1,5 +1,10 @@
 from dumpcheck.config import DATABASE
 from dumpcheck.container.process import run_checked
+from dumpcheck.errors import CheckError
+
+PSQL_OPTIONS: list[str] = [
+    "psql", "-X", "-A", "-t", "-F", "\t", "-v", "ON_ERROR_STOP=1", "-U", "postgres", "-d", DATABASE,
+]
 
 SYSTEM_SCHEMA_FILTER: str = (
     "n.nspname NOT IN ('pg_catalog', 'information_schema') "
@@ -17,12 +22,16 @@ def quote_literal(value: str) -> str:
 
 def psql(name: str, sql: str) -> str:
     return run_checked(
-        [
-            "docker", "exec", name, "psql",
-            "-X", "-A", "-t", "-F", "\t", "-v", "ON_ERROR_STOP=1",
-            "-U", "postgres", "-d", DATABASE, "-c", sql,
-        ],
+        ["docker", "exec", name, *PSQL_OPTIONS, "-c", sql],
         "cannot read the restored database",
+    )
+
+
+def psql_script(name: str, script: str) -> str:
+    return run_checked(
+        ["docker", "exec", "-i", name, *PSQL_OPTIONS, "-f", "-"],
+        "cannot read the restored database",
+        stdin=script,
     )
 
 
@@ -39,9 +48,17 @@ def list_tables(name: str) -> list[tuple[str, str]]:
     return tables
 
 
-def count_rows(name: str, schema: str, table: str) -> int:
-    sql = f"SELECT count(*) FROM ONLY {quote_identifier(schema)}.{quote_identifier(table)}"
-    return int(psql(name, sql).strip())
+def count_rows(name: str, tables: list[tuple[str, str]]) -> dict[tuple[str, str], int]:
+    if not tables:
+        return {}
+    script = "".join(
+        f"SELECT count(*) FROM ONLY {quote_identifier(schema)}.{quote_identifier(table)};\n"
+        for schema, table in tables
+    )
+    lines = psql_script(name, script).splitlines()
+    if len(lines) != len(tables):
+        raise CheckError("cannot count the rows: unexpected output from the restored database")
+    return {key: int(line) for key, line in zip(tables, lines)}
 
 
 def list_partitions(name: str) -> dict[tuple[str, str], list[tuple[str, str]]]:
