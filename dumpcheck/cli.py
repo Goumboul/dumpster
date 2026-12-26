@@ -42,7 +42,7 @@ class Outcome:
     freshness_hours: float | None = None
 
 
-class Terminated(Exception):
+class Terminated(SystemExit):
     pass
 
 
@@ -52,7 +52,7 @@ class CheckParser(argparse.ArgumentParser):
 
 
 def exit_on_termination(signum: int, frame: FrameType | None) -> None:
-    raise Terminated()
+    raise Terminated(1)
 
 
 def ignore_termination_signals() -> None:

@@ -179,7 +179,8 @@ Error: 2 checks failed:
 ## JSON output
 
 With `--json`, stdout holds one JSON object and nothing else. This covers success,
-failure, invalid arguments, a missing file and Ctrl+C. The exit code does not change.
+failure, invalid arguments, a missing file, Ctrl+C and SIGTERM. The exit code does not
+change.
 
 ```bash
 python3 main.py backup.dump --json
