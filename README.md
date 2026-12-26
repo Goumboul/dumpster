@@ -121,6 +121,7 @@ Freshness: newest value is 0.0 h old (limit 24 h)
 | `--image IMAGE` | PostgreSQL image to restore into. Default: `postgres:19` |
 | `--config FILE` | TOML file listing the tables to check and their minimum row count. See [Table rules](#table-rules) |
 | `--max-restore-seconds N` | Maximum time `pg_restore` may take, in seconds. Decimals are accepted. The check fails if the restore takes longer |
+| `--json` | Print the result as one JSON object on stdout. See [JSON output](#json-output) |
 
 The `--fresh` check fails if the column is missing or has the wrong type, if it
 holds only `NULL`, if its newest value is older than the limit, or if its newest
@@ -174,6 +175,25 @@ Error: 2 checks failed:
   - table public.users: expected at least 1 row(s), table not found
   - table public.clients: expected at least 5000 row(s), found 1000
 ```
+
+## JSON output
+
+With `--json`, stdout holds one JSON object and nothing else. This covers success,
+failure, invalid arguments, a missing file and Ctrl+C. The exit code does not change.
+
+```bash
+python3 main.py backup.dump --json
+```
+
+```
+{"ok": true, "tables": 1, "rows": 1000, "restore_seconds": 0.162, "freshness_hours": null, "failures": []}
+```
+
+- All keys are always present. A value that was not measured is `null`: for
+  example `restore_seconds` is `null` when the restore failed.
+- `failures` has one message per failed check, in the order the checks ran.
+- `freshness_hours` is set only when the `--fresh` check passes.
+- Times are rounded to 3 decimals.
 
 ## GitHub Action
 
