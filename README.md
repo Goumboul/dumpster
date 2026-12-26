@@ -252,3 +252,7 @@ python3 -m unittest -v
 
 The tests need Docker. They create their dumps in a disposable container, never
 in the repository, and check that no container is left behind.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
