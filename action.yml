@@ -1,5 +1,8 @@
-name: dumpster
+name: dumpster postgres backup check
 description: Check that a PostgreSQL dump (pg_dump -Fc) restores with data in it.
+branding:
+  icon: database
+  color: blue
 
 inputs:
   dump:

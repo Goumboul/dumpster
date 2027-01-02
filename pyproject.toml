@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "dumpster"
-version = "1.6.0"
+version = "1.6.1"
 description = "Check that a PostgreSQL dump restores with data in it."
 readme = "README.md"
 requires-python = ">=3.11"
