@@ -233,3 +233,7 @@ def main(argv: list[str]) -> int:
     except Terminated:
         return report_terminated(outcome, json_output)
     return check_container(options, outcome)
+
+
+def run() -> int:
+    return main(sys.argv[1:])

@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dumpster"
+version = "1.6.0"
+description = "Check that a PostgreSQL dump restores with data in it."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+
+[project.scripts]
+dumpster = "dumpcheck.cli:run"
+
+[tool.setuptools.packages.find]
+include = ["dumpcheck*"]
