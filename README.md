@@ -232,6 +232,19 @@ release, or a full commit SHA if your workflow must not change without review.
 
 ## Installation
 
+With [pipx](https://pipx.pypa.io):
+
+```bash
+pipx install git+https://github.com/Goumboul/dumpster.git
+dumpster backup.dump
+```
+
+The examples in this README use `python3 main.py`. With pipx, use `dumpster`
+instead. `examples/tables.toml` is only in the repository, so write your own
+config file.
+
+Or run it from a clone:
+
 ```bash
 git clone https://github.com/Goumboul/dumpster.git
 cd dumpster
