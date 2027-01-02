@@ -240,7 +240,8 @@ dumpster backup.dump
 ```
 
 The examples in this README use `python3 main.py`. With pipx, use `dumpster`
-instead.
+instead. `examples/tables.toml` is only in the repository, so write your own
+config file.
 
 Or run it from a clone:
 
